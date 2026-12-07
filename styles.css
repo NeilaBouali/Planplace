@@ -40,7 +40,7 @@ html,body{max-width:100%;overflow-x:clip}
 .month-weekdays{border-block:1px solid var(--line);background:#fafaff}
 .month-weekdays span{text-align:center;padding:11px 4px;font-size:10px;font-weight:900;text-transform:uppercase;color:#8d8ca4}
 .month-grid{background:#e9eaf4;gap:1px;border-bottom:1px solid var(--line)}
-.month-day{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;min-height:106px;background:#fff;border:0;border-radius:0;padding:9px 7px;text-align:left;color:var(--ink)}
+.month-day{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;min-height:82px;background:#fff;border:0;border-radius:0;padding:9px 7px;text-align:left;color:var(--ink)}
 .month-day.other-month{background:#fafaff;opacity:.54}
 .month-day.weekend{background:#fcfcff}
 .month-day.selected{background:#edeaff;box-shadow:inset 0 0 0 2px #8a79ec;position:relative;z-index:1}
@@ -96,7 +96,7 @@ html,body{max-width:100%;overflow-x:clip}
  .month-toolbar h2{font-size:19px}
  .month-toolbar p{font-size:10px}
  .month-weekdays span{font-size:9px;padding:8px 1px}
- .month-day{min-height:77px;padding:5px 2px;gap:2px}
+ .month-day{min-height:64px;padding:5px 2px;gap:2px}
  .month-date{width:23px;height:23px;font-size:11px}
  .month-numbers{gap:2px;flex-direction:column;align-items:start}
  .month-count{font-size:9px;padding:1px 3px;max-width:100%}
@@ -172,3 +172,37 @@ body{background:radial-gradient(circle at 85% 0%,rgba(120,187,227,.095),transpar
 .signup-feedback{color:#14694d;background:#edfff5;border-color:#bce8cf;margin:14px 0 0;line-height:1.65}
 #signupForm input{min-height:46px}
 @media(max-width:520px){.signup-heading{font-size:19px}.signup-explainer{font-size:11px}}
+
+/* Planning sur une période */
+.week-grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+.leave-shortcut{border-top:1px solid var(--line);padding-top:14px}
+.leave-shortcut p,.plan-note{font-size:12px;line-height:1.55;color:#555f74;margin:8px 0}
+#planner{color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:0;width:min(510px,calc(100% - 24px));max-height:calc(100dvh - 24px);box-shadow:0 24px 80px #19274038}
+#planner::backdrop{background:#15213c78}
+#plannerForm{padding:clamp(16px,4vw,27px)}
+.planner-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.planner-heading h2{margin:0;font-size:21px;letter-spacing:-.6px}
+.planner-heading button{border:0;border-radius:10px;width:40px;height:40px;background:var(--bg);color:var(--ink);font-size:22px}
+#plannerFields,.plan-group{border:0;padding:0;margin:0;min-width:0}
+.plan-group legend,.plan-field{font-size:13px;font-weight:700}
+.plan-group legend{margin-bottom:8px;padding:0}
+.plan-choices,.plan-weekdays,.plan-durations{display:flex;flex-wrap:wrap;gap:6px}
+.plan-choices label,.plan-weekdays label,.plan-durations button{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid #c9cde0;background:white;color:#454960;border-radius:8px;cursor:pointer;min-height:38px;padding:6px 9px;font-size:12px}
+.plan-choices input,.plan-weekdays input{accent-color:var(--purple);margin:0}
+.plan-choices label:has(:checked),.plan-weekdays label:has(:checked){background:var(--purple-light);border-color:var(--purple);color:var(--purple-dark);font-weight:700}
+.plan-field{display:flex;flex-direction:column;gap:6px;min-width:0;margin-top:16px}
+.plan-field input,.plan-field select{width:100%;min-width:0;min-height:42px;padding:7px 9px;border:1px solid #c9cde0;border-radius:8px;background:white;color:var(--ink);font:inherit}
+.plan-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.plan-durations{margin:8px 0 16px}
+.plan-durations button{border-color:transparent;background:var(--bg);color:var(--purple-dark)}
+.plan-summary{margin:20px 0 4px;padding:12px 14px;border-radius:10px;background:var(--purple-light);color:var(--purple-dark);font-weight:700}
+#planError:empty{display:none}
+#savePlan{margin-top:12px}
+#appScreen[data-ready="false"] :is(.month-grid,.month-side,.map-layout,.team-card){visibility:hidden}
+@media(max-width:740px){
+ .bottom-nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .page-header{align-items:flex-start;flex-wrap:wrap;gap:12px}
+ .week-grid{gap:4px}
+ .week-grid .day{padding-inline:1px}
+ .plan-choices label,.plan-weekdays label,.plan-durations button{min-height:42px}
+}

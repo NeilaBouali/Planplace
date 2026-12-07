@@ -1,3 +1,5 @@
+import {WEEKDAYS, WORKWEEK, parseLocal, fmtDate, addDays, monday, planPeriod} from './planning.js';
+
 // SeatPlace 2.0 : le navigateur ne détient jamais de mots de passe ni de clés privées.
 // Les réservations et les présences sont protégées par l'authentification Supabase + RLS.
 const $ = (s) => document.querySelector(s);
@@ -23,20 +25,15 @@ const CAPACITY = SEATS.length;
 const cfg = window.PLANPLACE_CONFIG ?? {};
 const cfgOk = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test((cfg.supabaseUrl || '').trim()) &&
   typeof cfg.supabaseKey === 'string' && cfg.supabaseKey.length > 20 && !cfg.supabaseKey.includes('VOTRE_');
-let sb = null, me = null, team = [], weekRows = [], monthRows = [], day = todayOrMonday(), view = 'home', busy = false;
-if(hasValidReminder) day=parseLocal(queryReminder);
-let calendarMonth = new Date(day.getFullYear(), day.getMonth(), 1, 12), monthRequest = 0;
-let currentRequest = 0, toastTimer, realtimeChannel = null;
+let sb = null, me = null, team = [], view = 'calendar', busy = false;
+let day = hasValidReminder ? parseLocal(queryReminder) : new Date();
+let rowsByDate = new Map(), loadedRange = null, currentRequest = 0;
+let toastTimer, realtimeChannel = null, refreshTimer;
 const dayFormatter = new Intl.DateTimeFormat('fr-FR', {weekday:'long',day:'numeric',month:'long'});
 const monthFormatter = new Intl.DateTimeFormat('fr-FR', {day:'numeric',month:'long'});
-const dayNames = ['Lun','Mar','Mer','Jeu','Ven'];
+const shortDate = new Intl.DateTimeFormat('fr-FR', {day:'numeric',month:'short',year:'numeric'});
 const fullDayFormatter = new Intl.DateTimeFormat('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 const fullMonthFormatter = new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'});
-function parseLocal(s){const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d,12);}
-function fmtDate(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
-function addDays(d,n){const r=new Date(d.getFullYear(),d.getMonth(),d.getDate(),12);r.setDate(r.getDate()+n);return r;}
-function monday(d){const x=addDays(d,0);return addDays(x,-(x.getDay()+6)%7);}
-function todayOrMonday(){const x=new Date();return x.getDay()===0||x.getDay()===6?monday(x):x;}
 function escapeHtml(s){return String(s??'').replace(/[&<>"']/g, x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));}
 function initials(s){return (s||'PP').split(/[\s.@_-]+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();}
 function showScreen(name){for(const name2 of ['loading','loginScreen','pendingScreen','appScreen']){$('#'+name2).hidden=name2!==name;}}
@@ -172,18 +169,28 @@ async function togglePush() {
  }catch(err){console.error('Inscription push',err);toast('Activation impossible. Vérifiez la configuration Supabase.');}
  finally{pushBusy=false;await refreshPushUi();}
 }
-function showError(msg){const el=$('#appError');el.hidden=!msg;el.textContent=msg||'';}
-function statFor(id){return weekRows.find(x=>x.user_id===id && x.work_date===fmtDate(day))||null;}
-function seatOwner(id){return weekRows.find(x=>x.work_date===fmtDate(day)&&x.mode==='office'&&x.seat_id===id) || null;}
+function showError(msg){const el=$('#appError');el.hidden=!msg;$('#appErrorText').textContent=msg||'';}
+function selectedRows(){return rowsByDate.get(fmtDate(day)) || [];}
+function seatOwner(id){return selectedRows().find(row=>row.mode==='office' && row.seat_id===id);}
+function statFor(id){return selectedRows().find(row=>row.user_id===id);}
 function personById(id){return team.find(p=>p.id===id);}
 function myStat(){return me?statFor(me.id):null;}
 function caption(st){return !st?'Non renseigné':st.mode==='office'?`Bureau ${st.seat_id==='EF_PLUS'?'Annexe E/F':st.seat_id}`:st.mode==='remote'?'Télétravail':'Absent(e)';}
 function modeText(st){return !st?'Non prévu':st.mode==='office'?'Au bureau':st.mode==='remote'?'En TT':'Absent(e)';}
-function metrics(){const rows=team.map(p=>statFor(p.id));return {office:rows.filter(x=>x?.mode==='office').length,remote:rows.filter(x=>x?.mode==='remote').length,absent:rows.filter(x=>x?.mode==='absent').length};}
-function monthStartEnd(){const start=monday(calendarMonth);return {start:fmtDate(start),end:fmtDate(addDays(start,41))};}
-function monthRowsFor(d){const key=fmtDate(d);return monthRows.filter(r=>r.work_date===key);}
-function weekStartEnd(){const start=monday(day);return {start:fmtDate(start),end:fmtDate(addDays(start,4))};}
+function calendarStart(){return monday(new Date(day.getFullYear(),day.getMonth(),1,12));}
+function calendarLength(){
+ const last=new Date(day.getFullYear(),day.getMonth()+1,0,12);
+ const first=new Date(day.getFullYear(),day.getMonth(),1,12);
+ return Math.ceil(((first.getDay()+6)%7 + last.getDate())/7)*7;
+}
+function visibleRange(){
+ const start = view === 'calendar' ? calendarStart() : monday(day);
+ const length = view === 'calendar' ? calendarLength() : 7;
+ return {start:fmtDate(start), end:fmtDate(addDays(start,length-1))};
+}
 function initUi(){
+ initPlanner();
+ $('#retrySchedule').addEventListener('click',()=>loadSchedule(true));
  updateSoundButton();
  $('#pushToggle').addEventListener('click',togglePush);
  $('#bookingSoundToggle').addEventListener('click', () => {
@@ -202,25 +209,25 @@ function initUi(){
  $$('[data-view], [data-go]').forEach(b=>b.addEventListener('click',()=>goto(b.dataset.view||b.dataset.go)));
  $('#prevWeek').addEventListener('click',()=>shiftWeek(-7));
  $('#nextWeek').addEventListener('click',()=>shiftWeek(7));
- $('#today').addEventListener('click',()=>{day=todayOrMonday();loadWeek();});
- $('#heroRemote').addEventListener('click',()=>updateStatus('remote'));
- $('#statusRemote').addEventListener('click',()=>updateStatus('remote'));
- $('#statusAbsent').addEventListener('click',()=>updateStatus('absent'));
+ $('#today').addEventListener('click',()=>selectDay(new Date()));
  $('#releaseSeat').addEventListener('click',()=>updateStatus(null));
  $('#prevMonth').addEventListener('click',()=>shiftMonth(-1));
  $('#nextMonth').addEventListener('click',()=>shiftMonth(1));
- $('#monthToday').addEventListener('click',async()=>{day=todayOrMonday();calendarMonth=new Date(day.getFullYear(),day.getMonth(),1,12);await Promise.all([loadWeek(false),loadMonth()]);});
+ $('#monthToday').addEventListener('click',()=>selectDay(new Date()));
  $('#calendarToMap').addEventListener('click',()=>goto('map'));
  $('#calendarRemote').addEventListener('click',()=>updateStatus('remote'));
  $('#calendarAbsent').addEventListener('click',()=>updateStatus('absent'));
- $('#monthGrid').addEventListener('click',async(e)=>{const el=e.target.closest('[data-month-day]');if(!el)return;day=parseLocal(el.dataset.monthDay);if(day.getMonth()!==calendarMonth.getMonth()||day.getFullYear()!==calendarMonth.getFullYear()){calendarMonth=new Date(day.getFullYear(),day.getMonth(),1,12);await Promise.all([loadWeek(false),loadMonth()]);}else{renderCalendar();await loadWeek(false);}});
+ $('#monthGrid').addEventListener('click',e=>{
+   const button=e.target.closest('[data-month-day]');
+   if(button) selectDay(parseLocal(button.dataset.monthDay));
+ });
  $('#seatQuickList').addEventListener('click',e=>{const b=e.target.closest('[data-quick-seat]');if(b&&!b.disabled)selectSeat(b.dataset.quickSeat);});
  $('#teamSearch').addEventListener('input',renderTeam);
  $('#teamFilter').addEventListener('change',renderTeam);
- $('#weekButtons').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(b){day=parseLocal(b.dataset.day);renderAll();}});
+ $('#weekButtons').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(b){selectDay(parseLocal(b.dataset.day));}});
  $('#officePlan').addEventListener('click',e=>{const target=e.target.closest('[data-seat]');if(target)selectSeat(target.dataset.seat);});
  $('#officePlan').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const target=e.target.closest('[data-seat]');if(target){e.preventDefault();selectSeat(target.dataset.seat);}}});
- document.addEventListener('visibilitychange',()=>{if(!document.hidden && me){loadWeek(false);if(view==='calendar')loadMonth(false);}});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden && me && team.length) scheduleRefresh();});
 }
 async function boot(){initUi();
  if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
@@ -282,53 +289,143 @@ async function enterApp(user){
  team=data;
  $('#userName').textContent=personById(me.id)?.display_name||me.email;
  $('#userInitials').textContent=initials(personById(me.id)?.display_name||me.email);
- showScreen('appScreen');goto(hasValidReminder?'calendar':'home');await loadWeek();
+ showScreen('appScreen');await goto('calendar');
  refreshPushUi().catch(err=>console.warn('Notifications :',err));
  if(realtimeChannel)await sb.removeChannel(realtimeChannel);
- realtimeChannel=sb.channel('planplace-days').on('postgres_changes',{event:'*',schema:'public',table:'work_days'},(payload)=>{if((payload.eventType==='INSERT'||payload.eventType==='UPDATE')&&payload.new?.mode==='office')launchPlane();loadWeek(false);if(view==='calendar')loadMonth(false);}).subscribe();
+ realtimeChannel=sb.channel('planplace-days').on('postgres_changes',
+   {event:'*',schema:'public',table:'work_days'}, payload=>{
+     if (busy) return;
+     if (payload.new?.work_date && loadedRange &&
+         (payload.new.work_date < loadedRange.start || payload.new.work_date > loadedRange.end) &&
+         payload.eventType === 'INSERT') return;
+     scheduleRefresh();
+   }).subscribe();
 }
-async function logOut(){if(sb){if(realtimeChannel){await sb.removeChannel(realtimeChannel);realtimeChannel=null;}await sb.auth.signOut();}me=null;team=[];weekRows=[];monthRows=[];showScreen('loginScreen');toast('Vous êtes déconnecté.');}
-function goto(name){view=name;for(const el of $$('.view'))el.classList.toggle('active',el.id===name+'View');$$('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===name));$('#weekHeading').hidden=name==='calendar';$('#weekButtons').hidden=name==='calendar';const title={home:['MON ESPACE DE TRAVAIL','Bonjour 👋','Organisons votre semaine au bureau.'],map:['RÉSERVATION DES BUREAUX','Choisir un siège','Retrouvez la disposition réelle des places de votre équipe.'],calendar:['VUE MOIS','Calendrier des présences','Visualisez tout le mois et choisissez une date pour réserver.'],team:['PRÉSENCES','Mon équipe','Qui vient au bureau et qui est en télétravail ?']}[name];if(title){$('#pageEyebrow').textContent=title[0];$('#pageTitle').textContent=title[1];$('#pageSubtitle').textContent=title[2];}renderAll();if(name==='calendar')loadMonth(false);}
-async function shiftWeek(n){day=addDays(day,n);await loadWeek();}
-async function shiftMonth(n){calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+n,1,12);await loadMonth();}
-async function loadMonth(){if(!me)return;const callId=++monthRequest,{start,end}=monthStartEnd();const {data,error}=await sb.from('work_days').select('user_id,work_date,mode,seat_id').gte('work_date',start).lte('work_date',end);
- if(callId!==monthRequest)return;
- if(error){showError('Impossible de charger le calendrier mensuel. Vérifiez votre connexion.');console.error(error);return;}
- monthRows=data||[];showError('');renderCalendar();}
-async function loadWeek(notify=true){if(!me)return;const callId=++currentRequest;const {start,end}=weekStartEnd();const {data,error}=await sb.from('work_days').select('user_id,work_date,mode,seat_id').gte('work_date',start).lte('work_date',end);
- if(callId!==currentRequest)return;
- if(error){showError('Impossible de récupérer le planning. Vérifiez que le script SQL est exécuté et que votre compte est autorisé.');console.error(error);return;}
- weekRows=data||[];showError('');renderAll(); }
-function renderAll(){if(!me||!team.length)return;renderWeek();renderHome();renderMap();renderTeam();renderCalendar();}
-function renderWeek(){const start=monday(day);const end=addDays(start,4);$('#weekLabel').textContent=`Semaine du ${monthFormatter.format(start)} au ${monthFormatter.format(end)}`;$('#weekButtons').innerHTML=dayNames.map((label,i)=>{const d=addDays(start,i);const selected=fmtDate(d)===fmtDate(day),count=weekRows.filter(r=>r.work_date===fmtDate(d)&&r.mode==='office').length;return `<button class="day ${selected?'active':''}" data-day="${fmtDate(d)}" aria-pressed="${selected}"><small>${label}</small><strong>${d.getDate()}</strong><i title="${count} présences"></i></button>`;}).join('');}
+function scheduleRefresh(){
+ clearTimeout(refreshTimer);
+ refreshTimer=setTimeout(()=>loadSchedule(true),180);
+}
+async function logOut(){
+ if(busy)return;
+ if(realtimeChannel){await sb.removeChannel(realtimeChannel);realtimeChannel=null;}
+ if(sb)await sb.auth.signOut();
+ clearTimeout(refreshTimer);currentRequest++;
+ me=null;team=[];loadedRange=null;rowsByDate.clear();
+ if($('#planner').open)$('#planner').close();
+ showScreen('loginScreen');toast('Vous êtes déconnecté.');
+}
+function goto(name){
+ view=name;
+ for(const el of $$('.view'))el.classList.toggle('active',el.id===name+'View');
+ for(const button of $$('[data-view]')){
+   const active=button.dataset.view===name;
+   button.classList.toggle('active',active);
+   if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+ }
+ $('#weekHeading').hidden=name==='calendar';$('#weekButtons').hidden=name==='calendar';
+ const title={map:['RÉSERVATION','Bureaux','Choisissez une place sur le plan pour la journée sélectionnée.'],
+   calendar:['PRÉSENCES','Planning','Consultez le mois et organisez vos journées.'],
+   team:['PRÉSENCES','Équipe','Retrouvez les collègues présents à la date sélectionnée.']}[name];
+ $('#pageEyebrow').textContent=title[0];$('#pageTitle').textContent=title[1];$('#pageSubtitle').textContent=title[2];
+ return loadSchedule();
+}
+function selectDay(date){day=date;return loadSchedule();}
+function shiftWeek(n){return selectDay(addDays(day,n));}
+function shiftMonth(n){
+ const last=new Date(day.getFullYear(),day.getMonth()+n+1,0,12);
+ return selectDay(new Date(last.getFullYear(),last.getMonth(),Math.min(day.getDate(),last.getDate()),12));
+}
+async function loadSchedule(force=false){
+ if(!me||!team.length)return;
+ const range=visibleRange();
+ const covered=loadedRange && loadedRange.start<=range.start && loadedRange.end>=range.end;
+ $('#appScreen').dataset.ready=String(Boolean(covered));
+ $('#scheduleLoading').hidden=Boolean(covered);
+ if(view==='calendar')$('#monthHeading').textContent=fullMonthFormatter.format(day);
+ if(covered && !force){showError('');renderVisible();return;}
+ if(!covered && view!=='calendar')renderWeek();
+ const request=++currentRequest;
+ if(!covered)showError('');
+ try {
+   const rows=[],pageSize=500;
+   for(let offset=0;;offset+=pageSize){
+     const {data,error}=await sb.from('work_days').select('user_id,work_date,mode,seat_id')
+       .gte('work_date',range.start).lte('work_date',range.end)
+       .order('work_date').order('user_id').range(offset,offset+pageSize-1);
+     if(request!==currentRequest)return;
+     if(error)throw error;
+     rows.push(...data);
+     if(data.length<pageSize)break;
+   }
+   const visible=visibleRange();
+   if(range.start>visible.start || range.end<visible.end)return;
+   rowsByDate=new Map();
+   for(const row of rows){
+     if(!rowsByDate.has(row.work_date))rowsByDate.set(row.work_date,[]);
+     rowsByDate.get(row.work_date).push(row);
+   }
+   loadedRange=range;
+   $('#appScreen').dataset.ready='true';$('#scheduleLoading').hidden=true;showError('');renderVisible();
+ }catch(error){
+   const visible=visibleRange();
+   if(request!==currentRequest||range.start>visible.start||range.end<visible.end)return;
+   $('#scheduleLoading').hidden=true;
+   showError('Impossible de charger le planning. Vérifiez votre connexion puis réessayez.');
+   console.warn('Chargement du planning',error);
+ }
+}
+function renderVisible(){
+ if(view==='calendar')return renderCalendar();
+ renderWeek();
+ if(view==='map')renderMap();else renderTeam();
+}
+function renderWeek(){
+ const start=monday(day);
+ $('#weekLabel').textContent=`Semaine du ${monthFormatter.format(start)} au ${monthFormatter.format(addDays(start,6))}`;
+ $('#weekButtons').innerHTML=WEEKDAYS.map((label,i)=>{
+   const date=addDays(start,i),key=fmtDate(date),selected=key===fmtDate(day);
+   const count=(rowsByDate.get(key)||[]).filter(r=>r.mode==='office').length;
+   return `<button class="day ${selected?'active':''}" data-day="${key}" aria-label="${fullDayFormatter.format(date)}" aria-pressed="${selected}"><small>${label.slice(0,3)}</small><strong>${date.getDate()}</strong><i title="${count} présences"></i></button>`;
+ }).join('');
+}
 function renderCalendar(){
  if(!me||!team.length)return;
- $('#monthHeading').textContent=fullMonthFormatter.format(calendarMonth).replace(/^./,c=>c.toUpperCase());
- const start=monday(calendarMonth),last=addDays(start,41),todayKey=fmtDate(new Date());
- const lookup=new Map();for(const r of monthRows){if(!lookup.has(r.work_date))lookup.set(r.work_date,[]);lookup.get(r.work_date).push(r);}
+ const start=calendarStart(),todayKey=fmtDate(new Date());
  const days=[];
- for(let i=0;i<42;i++){
-   const d=addDays(start,i),key=fmtDate(d),rows=lookup.get(key)||[];
+ const length=calendarLength();
+ for(let i=0;i<length;i++){
+   const d=addDays(start,i),key=fmtDate(d),rows=rowsByDate.get(key)||[];
    const office=rows.filter(r=>r.mode==='office').length,remote=rows.filter(r=>r.mode==='remote').length;
-   const mine=rows.find(r=>r.user_id===me.id);const outside=d.getMonth()!==calendarMonth.getMonth();
+   const mine=rows.find(r=>r.user_id===me.id);const outside=d.getMonth()!==day.getMonth();
    const tag=mine?.mode==='office'?('Bureau '+(mine.seat_id==='EF_PLUS'?'E/F +':mine.seat_id)):mine?.mode==='remote'?'Mon TT':mine?.mode==='absent'?'Mon absence':'';
    const label=`${fullDayFormatter.format(d)} : ${office} au bureau, ${remote} en télétravail${tag?', '+tag:''}`;
-   days.push(`<button type="button" class="month-day ${outside?'other-month':''} ${(i%7>=5)?'weekend':''} ${key===fmtDate(day)?'selected':''} ${key===todayKey?'is-today':''}" data-month-day="${key}" aria-pressed="${key===fmtDate(day)}" aria-label="${escapeHtml(label)}"><span class="month-date">${d.getDate()}</span><span class="month-numbers"><span class="month-count office">${office}<span class="month-count-label"> bureau</span></span><span class="month-count remote">${remote}<span class="month-count-label"> TT</span></span></span>${tag?`<span class="month-my-tag">${escapeHtml(tag)}</span>`:'<span class="month-empty-tag">&nbsp;</span>'}</button>`);
+   const officeTag=office?`<span class="month-count office">${office}<span class="month-count-label"> sur site</span></span>`:'';
+   const remoteTag=remote?`<span class="month-count remote">${remote}<span class="month-count-label"> TT</span></span>`:'';
+   days.push(`<button type="button" class="month-day ${outside?'other-month':''} ${(i%7>=5)?'weekend':''} ${key===fmtDate(day)?'selected':''} ${key===todayKey?'is-today':''}" data-month-day="${key}" aria-pressed="${key===fmtDate(day)}" aria-label="${escapeHtml(label)}"><span class="month-date">${d.getDate()}</span><span class="month-numbers">${officeTag}${remoteTag}</span>${tag?`<span class="month-my-tag">${escapeHtml(tag)}</span>`:'<span class="month-empty-tag">&nbsp;</span>'}</button>`);
  }
  $('#monthGrid').innerHTML=days.join('');
- const selected=lookup.get(fmtDate(day))||[],office=selected.filter(r=>r.mode==='office'),remote=selected.filter(r=>r.mode==='remote'),absent=selected.filter(r=>r.mode==='absent');
+ const selected=selectedRows(),office=selected.filter(r=>r.mode==='office'),remote=selected.filter(r=>r.mode==='remote');
  $('#monthSelectedDate').textContent=fullDayFormatter.format(day).replace(/^./,c=>c.toUpperCase());
  $('#monthDayStats').innerHTML=`<div><strong>${office.length}<small>/${CAPACITY}</small></strong><span>Au bureau</span></div><div><strong>${remote.length}</strong><span>En TT</span></div><div><strong>${CAPACITY-office.length}</strong><span>Places libres</span></div>`;
+ $('#leaveDates').textContent=`Du ${shortDate.format(day)} au ${shortDate.format(addDays(day,13))} inclus. Vos 10 journées du lundi au vendredi passent en absence et vos bureaux réservés sont libérés.`;
  const mine=selected.find(r=>r.user_id===me.id);$('#monthMyStatus').textContent=caption(mine);
  $('#monthOfficeCount').textContent=`${office.length}`;
  $('#monthPeople').innerHTML=office.length?office.map(r=>{const p=personById(r.user_id);return `<div><span class="mini-avatar">${escapeHtml(initials(p?.display_name||'?'))}</span><span>${escapeHtml(p?.display_name||'Collaborateur')}</span><b>${escapeHtml(r.seat_id==='EF_PLUS'?'E/F +':r.seat_id)}</b></div>`;}).join(''):'<p class="empty">Aucune réservation ce jour-là.</p>';
 }
-function renderHome(){const c=metrics();$('#metrics').innerHTML=`<div class="metric"><div><small>Au bureau</small><strong>${c.office}</strong></div><i>♧</i></div><div class="metric"><div><small>Places libres</small><strong>${CAPACITY-c.office}</strong></div><i>⌑</i></div><div class="metric"><div><small>En télétravail</small><strong>${c.remote}</strong></div><i>⌂</i></div>`;
- $('#todayDateText').textContent=monthFormatter.format(day);const st=myStat();$('#myStatusBox').innerHTML=`<span class="status-icon">${st?.mode==='office'?'⌑':st?.mode==='remote'?'⌂':st?.mode==='absent'?'☷':'○'}</span><span><strong>${escapeHtml(caption(st))}</strong><small>${st?.mode==='office'?'Votre réservation est confirmée':st?.mode==='remote'?'Vous travaillez à distance':st?.mode==='absent'?'Journée d’absence enregistrée':'Indiquez votre présence ou réservez une place'}</small></span>`;
- const listing=team.filter(p=>statFor(p.id)?.mode==='office').slice(0,4);$('#teamPreview').innerHTML=listing.length?listing.map(p=>personHtml(p)).join(''):`<div class="empty">Personne n'a encore réservé de place.</div>`;}
-function personHtml(p){const st=statFor(p.id);return `<div class="team-item"><span class="avatar">${escapeHtml(initials(p.display_name))}</span><span class="person-info"><span class="person-name">${escapeHtml(p.display_name)}${p.id===me.id?' · Vous':''}</span><span class="person-detail">${escapeHtml(caption(st))}</span></span><span class="tag ${st?.mode||''}">${escapeHtml(modeText(st))}</span></div>`;}
-function renderTeam(){if(!me)return;$('#teamDate').textContent=dayFormatter.format(day);$('#teamCount').textContent=`${team.length} personnes`;const q=$('#teamSearch').value.toLocaleLowerCase('fr').trim(),flt=$('#teamFilter').value;const filtered=team.filter(p=>p.display_name.toLocaleLowerCase('fr').includes(q) && (flt==='all'||(statFor(p.id)?.mode||'none')===flt));$('#teamList').innerHTML=filtered.length?filtered.map(personHtml).join(''):`<div class="empty">Aucun collaborateur correspondant.</div>`;}
-function renderMap(){if(!me)return;const c=metrics(),mine=myStat();$('#mapSeatsCounter').textContent=`${CAPACITY-c.office} places libres / ${CAPACITY}`;$('#bookingDate').textContent=dayFormatter.format(day);$('#bookingTitle').textContent=mine?.mode==='office'?`Votre bureau : ${mine.seat_id==='EF_PLUS'?'Annexe E/F':mine.seat_id}`:'Choisissez une place';$('#bookingDescription').textContent=mine?.mode==='office'?'Votre place est confirmée pour cette journée. Pour la changer, sélectionnez un bureau libre sur le plan.':'Sélectionnez une place disponible pour enregistrer votre présence au bureau.';$('#releaseSeat').hidden=mine?.mode!=='office';
+function personHtml(p,st){return `<div class="team-item"><span class="avatar">${escapeHtml(initials(p.display_name))}</span><span class="person-info"><span class="person-name">${escapeHtml(p.display_name)}${p.id===me.id?' · Vous':''}</span><span class="person-detail">${escapeHtml(caption(st))}</span></span><span class="tag ${st?.mode||''}">${escapeHtml(modeText(st))}</span></div>`;}
+function renderTeam(){
+ if(!me)return;
+ $('#teamDate').textContent=dayFormatter.format(day);
+ $('#teamCount').textContent=`${team.length} personnes`;
+ const statuses=new Map(selectedRows().map(row=>[row.user_id,row]));
+ const query=$('#teamSearch').value.toLocaleLowerCase('fr').trim();
+ const filter=$('#teamFilter').value;
+ const filtered=team.filter(person=>person.display_name.toLocaleLowerCase('fr').includes(query)
+   && (filter==='all'||(statuses.get(person.id)?.mode||'none')===filter));
+ $('#teamList').innerHTML=filtered.length?filtered.map(person=>personHtml(person,statuses.get(person.id))).join(''):
+   '<div class="empty">Aucun collaborateur correspondant.</div>';
+}
+function renderMap(){if(!me)return;const occupied=selectedRows().filter(row=>row.mode==='office').length,mine=myStat();$('#mapSeatsCounter').textContent=`${CAPACITY-occupied} places libres / ${CAPACITY}`;$('#bookingDate').textContent=dayFormatter.format(day);$('#bookingTitle').textContent=mine?.mode==='office'?`Votre bureau : ${mine.seat_id==='EF_PLUS'?'Annexe E/F':mine.seat_id}`:'Choisissez une place';$('#bookingDescription').textContent=mine?.mode==='office'?'Votre place est confirmée pour cette journée. Pour la changer, sélectionnez un bureau libre sur le plan.':'Sélectionnez une place disponible pour enregistrer votre présence au bureau.';$('#releaseSeat').hidden=mine?.mode!=='office';
  $('#seatQuickList').innerHTML=SEATS.map(seat=>{const owner=seatOwner(seat.id),self=owner?.user_id===me.id;return `<button type="button" data-quick-seat="${seat.id}" class="quick-seat ${owner?(self?'mine':'taken'):'free'}" ${owner&&!self?'disabled':''} title="${escapeHtml(owner?'Occupé par '+(personById(owner.user_id)?.display_name||'un collègue'):'Disponible')}"><b>${escapeHtml(seat.label||seat.id)}</b><span>${owner?(self?'Ma place':'Occupé'):'Libre'}</span></button>`;}).join('');
  const ns='http://www.w3.org/2000/svg',root=$('#planSeats');root.replaceChildren();
  for(const seat of SEATS){const owner=seatOwner(seat.id),self=owner?.user_id===me.id,name=owner?personById(owner.user_id)?.display_name||'Occupé':'Disponible';
@@ -338,13 +435,131 @@ function renderMap(){if(!me)return;const c=metrics(),mine=myStat();$('#mapSeatsC
  const txt=document.createElementNS(ns,'text');txt.setAttribute('x',seat.x+seat.w/2);txt.setAttribute('y',seat.y+seat.h-13);txt.setAttribute('text-anchor','middle');txt.setAttribute('font-family','system-ui,sans-serif');txt.setAttribute('font-size','10');txt.classList.add('spot-sublabel');txt.textContent=owner?(self?'Ma place':(name.length>14?name.slice(0,12)+'…':name)):'Libre';g.appendChild(txt);
  const title=document.createElementNS(ns,'title');title.textContent=seat.id==='EF_PLUS'?'Poste annexe accolé à E/F':`Poste ${seat.id}`;g.appendChild(title);root.appendChild(g);
  }}
-async function selectSeat(id){if(!me||busy)return;const owner=seatOwner(id),label=id==='EF_PLUS'?'Annexe E/F':id;if(owner && owner.user_id!==me.id){toast(`Ce bureau est déjà réservé par ${personById(owner.user_id)?.display_name||'un collègue'}.`);return;}
+async function selectSeat(id){if(!me||busy)return;const owner=seatOwner(id);if(owner && owner.user_id!==me.id){toast(`Ce bureau est déjà réservé par ${personById(owner.user_id)?.display_name||'un collègue'}.`);return;}
  if(owner?.user_id===me.id){toast('Vous avez déjà réservé ce bureau.');return;}
  await updateStatus('office',id);}
-async function updateStatus(mode,seatId=null){if(!me||busy)return; if(mode==='office')prepareBookingSound();busy=true;try{
- let result;
- if(!mode){result=await sb.from('work_days').delete().eq('user_id',me.id).eq('work_date',fmtDate(day));}
- else {result=await sb.from('work_days').upsert({user_id:me.id,work_date:fmtDate(day),mode,seat_id:mode==='office'?seatId:null},{onConflict:'user_id,work_date'});}
- if(result.error)throw result.error;if(mode==='office'){launchPlane();playBookingChime();}await loadWeek(false);if(view==='calendar')await loadMonth();toast(mode==='office'?'Siège réservé ! Bon vol ✈':mode==='remote'?'Télétravail enregistré.':mode==='absent'?'Absence enregistrée.':'Réservation libérée.');
- }catch(err){console.error(err);if(err.code==='23505'){toast('Ce bureau vient d’être réservé. Choisissez une autre place.');await loadWeek(false);if(view==='calendar')await loadMonth();}else toast('Enregistrement impossible. Vérifiez votre connexion et vos droits.');}finally{busy=false;}}
+function weekdaySelection(){
+ return $$('#planWeekdays input:checked').map(input=>Number(input.value));
+}
+function currentPlan(){
+ return planPeriod($('#planStart').value,$('#planEnd').value,weekdaySelection());
+}
+function planMode(){
+ return $('#plannerForm input[name="planMode"]:checked').value;
+}
+function initPlanner(){
+ const dialog=$('#planner');
+ const seatSelect=$('#planSeat');
+ seatSelect.add(new Option('Choisissez un bureau',''));
+ for(const seat of SEATS)seatSelect.add(new Option('Bureau '+(seat.label||seat.id),seat.id));
+ WEEKDAYS.forEach((name,index)=>{
+   const label=document.createElement('label');
+   const checkbox=document.createElement('input');
+   checkbox.type='checkbox';checkbox.value=String((index+1)%7);
+   checkbox.setAttribute('aria-label',name);
+   label.append(checkbox,name.slice(0,3));$('#planWeekdays').append(label);
+ });
+ $('#openPlanner').addEventListener('click',()=>{
+   if(!me||busy)return;
+   $('#plannerForm').reset();
+   const mode=view==='map'?'office':myStat()?.mode||'office';
+   $('#plannerForm input[value="'+mode+'"][name="planMode"]').checked=true;
+   seatSelect.value=myStat()?.seat_id||'';
+   $('#planStart').value=fmtDate(day);$('#planEnd').value=fmtDate(addDays(day,6));
+   for(const input of $$('#planWeekdays input'))input.checked=WORKWEEK.includes(Number(input.value));
+   updatePlanPreview();dialog.showModal();
+ });
+ $('#closePlanner').addEventListener('click',()=>dialog.close());
+ dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+ $('#plannerForm').addEventListener('input',updatePlanPreview);
+ $('#plannerForm').addEventListener('click',e=>{
+   const button=e.target.closest('[data-duration]');
+   if(!button||!$('#planStart').value)return;
+   $('#planEnd').value=fmtDate(addDays(parseLocal($('#planStart').value),Number(button.dataset.duration)-1));
+   updatePlanPreview();
+ });
+ $('#plannerForm').addEventListener('submit',async e=>{
+   e.preventDefault();
+   const period=currentPlan(),mode=planMode();
+   if(period.error || (mode==='office' && !seatSelect.value))return;
+   await saveDays(mode,seatSelect.value,period.dates(),true);
+ });
+ $('#twoWeekLeave').addEventListener('click',()=>{
+   const period=planPeriod(fmtDate(day),fmtDate(addDays(day,13)),WORKWEEK);
+   saveDays('absent',null,period.dates(),false);
+ });
+}
+function updatePlanPreview(){
+ const mode=planMode(),period=currentPlan(),seatSelect=$('#planSeat');
+ $('#planSeatField').hidden=mode!=='office';seatSelect.disabled=mode!=='office';
+ $('#planEnd').min=$('#planStart').value;
+ const seat=seatSelect.selectedOptions[0]?.textContent;
+ const label=mode==='office'?(seatSelect.value?seat:'Au bureau'):mode==='remote'?'Télétravail':'Congés / absence';
+ const days=period.count===1?'1 jour':period.count+' jours';
+ $('#planSummary').textContent=period.error || (label+' · '+days);
+ $('#savePlan').textContent=period.error?'Enregistrer':'Enregistrer '+(period.count===1?'ce jour':'les '+days);
+ $('#savePlan').disabled=busy || Boolean(period.error) || (mode==='office' && !seatSelect.value);
+ $('#planError').textContent='';
+}
+async function conflictMessage(seatId,dates,userId){
+ const fallback='Ce bureau est déjà réservé sur au moins une date. Choisissez un autre bureau ou ajustez la période.';
+ try{
+   const {data,error}=await sb.from('work_days').select('work_date')
+     .eq('mode','office').eq('seat_id',seatId).neq('user_id',userId)
+     .gte('work_date',dates[0]).lte('work_date',dates[dates.length-1]).order('work_date');
+   if(error)return fallback;
+   const requested=new Set(dates);
+   const conflicts=data.filter(row=>requested.has(row.work_date));
+   if(!conflicts.length)return fallback;
+   const sample=conflicts.slice(0,5).map(row=>shortDate.format(parseLocal(row.work_date))).join(', ');
+   return 'Bureau indisponible le '+sample+(conflicts.length>5?'…':'')+'. Choisissez un autre bureau ou ajustez les jours.';
+ }catch{return fallback;}
+}
+function updateStatus(mode,seatId=null){
+ return saveDays(mode,seatId,[fmtDate(day)],false);
+}
+async function saveDays(mode,seatId,dates,inDialog){
+ if(!me||busy||!dates.length)return;
+ const userId=me.id;
+ busy=true;
+ if(mode==='office')prepareBookingSound();
+ $('#twoWeekLeave').disabled=true;
+ if(inDialog){
+   $('#plannerFields').disabled=true;$('#closePlanner').disabled=true;$('#savePlan').disabled=true;
+   $('#savePlan').textContent='Enregistrement…';$('#planError').textContent='';
+ }
+ let message='';
+ try{
+   let result;
+   if(mode===null){
+     result=await sb.from('work_days').delete().eq('user_id',userId).eq('work_date',dates[0]);
+   }else{
+     const rows=dates.map(work_date=>({user_id:userId,work_date,mode,seat_id:mode==='office'?seatId:null}));
+     // Un seul upsert pour que tout conflit annule la série complète.
+     result=await sb.from('work_days').upsert(rows,{onConflict:'user_id,work_date'});
+   }
+   if(result.error)throw result.error;
+   if(inDialog)$('#planner').close();
+   if(mode==='office'){launchPlane();playBookingChime();}
+   const single={office:'Siège réservé ! Bon vol ✈',remote:'Télétravail enregistré.',absent:'Absence enregistrée.'};
+   const multiple={office:'au bureau',remote:'de télétravail',absent:'d’absence'};
+   toast(!mode?'Réservation libérée.':dates.length===1?single[mode]:dates.length+' jours '+multiple[mode]+' enregistrés.');
+ }catch(error){
+   if(mode==='office' && error?.code==='23505'){
+     message=dates.length===1?'Ce bureau vient d’être réservé. Choisissez une autre place.':
+       'Aucune date modifiée. '+await conflictMessage(seatId,dates,userId);
+   }else{
+     message='Enregistrement non confirmé. Vérifiez votre connexion et votre planning avant de réessayer.';
+   }
+ }finally{
+   clearTimeout(refreshTimer);
+   try{await loadSchedule(true);}finally{
+     busy=false;$('#twoWeekLeave').disabled=false;
+     if(inDialog){
+       $('#plannerFields').disabled=false;$('#closePlanner').disabled=false;
+       updatePlanPreview();$('#planError').textContent=message;
+     }else if(message)toast(message);
+   }
+ }
+}
 boot();

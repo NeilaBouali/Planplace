@@ -1,4 +1,4 @@
-# ✈️ SeatPlace — Guide des collaborateurs
+# ✈️ SeatPlace V2 — Guide des collaborateurs
 
 **Votre place, côté aviation.**
 
@@ -10,18 +10,17 @@ SeatPlace est une application de gestion des présences et de réservation des b
 
 ## 🚀 Démarrer en 3 étapes
 
-1. **Demandez un compte** à la personne qui administre SeatPlace.
+1. **Créez un compte** depuis l’écran de connexion et attendez la validation de votre accès.
 2. **Ouvrez le lien** de l'application et connectez-vous avec votre adresse e-mail et votre mot de passe.
 3. **Installez SeatPlace sur votre téléphone**, puis renseignez vos journées dans le calendrier.
 
 ## 🔐 1. Obtenir un compte et se connecter
 
-L'accès est réservé aux collaborateurs autorisés. **Il n'y a pas d'inscription libre dans l'application.**
+L’accès est réservé aux collaborateurs autorisés.
 
-1. Demandez à l'administrateur SeatPlace de créer votre accès en lui indiquant l'adresse e-mail à utiliser et votre nom d'affichage.
-2. L'administrateur crée votre compte et autorise votre accès. Il vous indique comment obtenir ou définir votre mot de passe, par un canal sécurisé ou une invitation configurée.
-3. Ouvrez [SeatPlace](https://neilabouali.github.io/Planplace/).
-4. Renseignez votre **adresse e-mail** et votre **mot de passe**, puis appuyez sur **Se connecter**.
+1. Ouvrez [SeatPlace](https://neilabouali.github.io/Planplace/) et choisissez **Première visite ? Créer mon compte**.
+2. Saisissez votre nom, votre adresse e-mail et votre mot de passe. Suivez les instructions du message de confirmation.
+3. Une fois votre compte approuvé par l’administrateur, choisissez **Se connecter** avec votre adresse e-mail et votre mot de passe.
 
 **« Compte en attente d'autorisation » ?** Votre compte existe, mais l'administrateur doit encore l'approuver. Contactez-le.
 
@@ -62,18 +61,23 @@ L'application propose trois statuts :
 | 🏠 **Télétravail** | Vous travaillez à distance. | Votre journée est marquée « Télétravail ». Aucune place n'est occupée. |
 | 🌴 **Absence** | Vous n'êtes pas présent(e). | Votre journée est marquée « Absent(e) ». Aucune place n'est occupée. |
 
-**Pour renseigner un jour :**
+### Planifier une période
 
-1. Dans **Calendrier mensuel**, utilisez les flèches pour choisir le mois.
-2. Appuyez sur la date souhaitée.
-3. Pour le télétravail, choisissez **Télétravail** ; pour une absence, choisissez **Absence**.
-4. Pour venir au bureau, choisissez **Voir le plan et réserver**, puis sélectionnez une place libre.
+Dans **Planning**, choisissez votre date de départ, puis **Planifier plusieurs jours**. Le même bouton est disponible dans **Bureaux** et **Équipe**.
 
-Vous pouvez aussi changer de jour avec les boutons de la semaine en haut de l'écran. **Vérifiez toujours la date sélectionnée avant d'enregistrer un statut.**
+- **Même bureau plusieurs jours** — choisissez **Bureau**, la place souhaitée et les dates de début et de fin. Cochez par exemple mardi, mercredi et jeudi. Validez une fois pour toutes les dates affichées dans le décompte.
+- **Télétravail les lundis et vendredis** — choisissez **Télétravail**, indiquez la période, puis cochez uniquement lundi et vendredi. La répétition se termine à la date de fin, incluse.
+- **Deux semaines de congés** — sélectionnez la première date dans **Planning**. Le bouton **Poser 2 semaines de congés** enregistre en un clic les dix journées du lundi au vendredi sur les quatorze jours indiqués. Pour inclure un week-end ou modifier la durée, utilisez **Planifier plusieurs jours** puis **Congés / absence**.
+
+L’enregistrement remplace vos statuts sur les seuls jours retenus. Le télétravail et les congés libèrent les bureaux que vous aviez réservés sur ces jours. Une réservation groupée exige la disponibilité du même bureau sur toute la sélection. Si un collègue l’a déjà pris sur une date, toute la série est refusée et vous pouvez ajuster votre choix.
+
+### Modifier une seule journée
+
+Dans **Planning**, sélectionnez une date puis **Télétravail**, **Absence** ou **Voir le plan et réserver**. La carte de la journée affiche votre statut, le nombre de places libres et les collègues présents.
 
 ## 🪑 4. Réserver un bureau
 
-1. Ouvrez **Réservation des bureaux** (sur mobile, l'onglet **Réserver**).
+1. Ouvrez **Bureaux**.
 2. Sélectionnez le jour où vous serez présent(e).
 3. Regardez le plan interactif :
    - **Libre** : place disponible ;
@@ -86,7 +90,7 @@ SeatPlace dispose de **11 places** : A, B, C, D, E, F, G, H, K, L et **E/F +** (
 
 **Changer de place :** sélectionnez un autre bureau libre pour la même date ; votre réservation est mise à jour.
 
-**Libérer sa place :** sur **Réservation des bureaux**, utilisez **Libérer mon bureau** pour la date choisie.
+**Libérer sa place :** dans **Bureaux**, utilisez **Libérer mon bureau** pour la date choisie.
 
 Une place ne peut pas être attribuée à deux personnes le même jour. En cas de conflit, choisissez une autre place.
 
@@ -96,9 +100,9 @@ Après une réservation réussie, un avion traverse l'écran avec un petit **car
 
 ## 👥 5. Consulter les présences de l'équipe
 
-- **Vue d'ensemble** : nombre de personnes au bureau, places encore libres et personnes en télétravail pour le jour sélectionné.
-- **Calendrier mensuel** : aperçu des présences et du télétravail sur le mois ; appuyez sur une date pour consulter ou modifier votre journée.
-- **Mon équipe** : liste des collègues et de leurs statuts pour le jour sélectionné, avec recherche et filtres.
+- **Planning** affiche vos journées, les présences et les disponibilités de l’équipe pour le mois sélectionné.
+- **Bureaux** présente le plan et les places disponibles pour chaque date.
+- **Équipe** permet de rechercher un collègue et de filtrer les statuts pour la journée.
 
 Les changements sont partagés avec les utilisateurs autorisés. Si une information semble ancienne, revenez sur l'application ou actualisez la page.
 
@@ -111,7 +115,7 @@ Par exemple, si vous n'avez rien indiqué pour **mardi**, vous pouvez recevoir u
 **Pour les activer :**
 
 1. Installez SeatPlace sur votre téléphone, puis connectez-vous.
-2. Dans **Vue d'ensemble**, trouvez la carte **Rappels mobiles · Préparez votre journée**.
+2. Dans **Planning**, sous le calendrier, trouvez la carte **Rappels mobiles · Préparez votre journée**.
 3. Touchez **Activer les notifications**.
 4. Acceptez l'autorisation demandée par votre téléphone.
 

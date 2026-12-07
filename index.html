@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=42">
+  <link rel="stylesheet" href="./styles.css?v=44">
   <title>SeatPlace · Open space</title>
 </head>
 <body>
@@ -61,35 +61,20 @@
       <div class="brand"><span class="brand-icon"><img src="./seatmark.svg" alt=""></span><span><strong>SeatPlace</strong><small>Le siège, autrement</small></span></div>
       <span class="menu-caption">MON ESPACE</span>
       <nav class="nav-list" aria-label="Menu principal">
-        <button class="nav-item active" data-view="home"><span>⌂</span> Vue d'ensemble</button>
-        <button class="nav-item" data-view="map"><span>▦</span> Réservation des bureaux</button>
-        <button class="nav-item" data-view="calendar"><span>▤</span> Calendrier mensuel</button>
-        <button class="nav-item" data-view="team"><span>♧</span> Mon équipe</button>
+        <button class="nav-item active" data-view="calendar"><span aria-hidden="true">▤</span> Planning</button>
+        <button class="nav-item" data-view="map"><span aria-hidden="true">▦</span> Bureaux</button>
+        <button class="nav-item" data-view="team"><span aria-hidden="true">♧</span> Équipe</button>
       </nav>
-      <div class="sidebar-footer"><div class="side-info">✦ <strong>Chaque siège compte</strong><small>Trouvez votre place et embarquez avec votre équipe.</small></div><button id="logoutDesktop" class="btn btn-link">↪ Se déconnecter</button></div>
+      <div class="sidebar-footer"><button id="logoutDesktop" class="btn btn-link">↪ Se déconnecter</button></div>
     </aside>
     <div class="main-pane">
-      <header class="topbar"><div class="mobile-brand"><span class="brand-icon"><img src="./seatmark.svg" alt=""></span><strong>SeatPlace</strong></div><span class="topbar-subtitle">Mon espace · Seat Edition</span><div class="user-badge"><span class="user-avatar" id="userInitials">PP</span><span><strong id="userName">Collaborateur</strong><small>Connecté</small></span><button id="logoutMobile" class="icon-button" title="Se déconnecter" aria-label="Se déconnecter">↪</button></div></header>
+      <header class="topbar"><div class="mobile-brand"><span class="brand-icon"><img src="./seatmark.svg" alt=""></span><strong>SeatPlace</strong></div><div class="user-badge"><span class="user-avatar" id="userInitials">PP</span><span><strong id="userName">Collaborateur</strong><small>Connecté</small></span><button id="logoutMobile" class="icon-button" title="Se déconnecter" aria-label="Se déconnecter">↪</button></div></header>
       <main class="main-content">
-        <div class="page-header"><div><div class="eyebrow" id="pageEyebrow">MON ESPACE DE TRAVAIL</div><h1 id="pageTitle">Bonjour 👋</h1><p id="pageSubtitle">Organisons votre semaine au bureau.</p></div><span class="pill">● Équipe connectée</span></div>
+        <div class="page-header"><div><div class="eyebrow" id="pageEyebrow">PRÉSENCES</div><h1 id="pageTitle">Planning</h1><p id="pageSubtitle">Consultez le mois et organisez vos journées.</p></div><button type="button" class="btn btn-primary" id="openPlanner">Planifier plusieurs jours</button></div>
         <div class="week-heading" id="weekHeading"><strong id="weekLabel">Cette semaine</strong><div class="date-nav"><button id="prevWeek" aria-label="Semaine précédente">‹</button><button id="today" class="today-btn">Aujourd'hui</button><button id="nextWeek" aria-label="Semaine suivante">›</button></div></div>
         <div id="weekButtons" class="week-grid" aria-label="Choisir le jour"></div>
-        <div id="appError" class="notice error-notice" role="alert" hidden></div>
-
-        <section id="homeView" class="view active">
-          <div class="hero"><div class="hero-kicker">✦ MON PLANNING HYBRIDE</div><h2>Prêt pour votre prochaine escale ?</h2><p>Réservez votre siège au bureau ou indiquez votre journée de télétravail.</p><div class="hero-actions"><button class="btn btn-white" data-go="map">Choisir une place →</button><button class="btn btn-translucent" id="heroRemote">Je suis en télétravail</button></div><div class="hero-orbit"></div><div class="hero-seat-art" aria-hidden="true"><img src="./seatmark.svg" alt=""><span>SEAT EXPERIENCE</span></div></div>
-          <div id="metrics" class="metrics"></div>
-          <div class="card push-card" id="pushReminderCard">
-            <div class="push-icon" aria-hidden="true">🔔</div>
-            <div class="push-copy">
-              <h3>Rappels mobiles · Préparez votre journée</h3>
-              <p>Recevez une notification à 20 h, la veille d’un jour ouvré, si vous n’avez pas indiqué votre statut (bureau, télétravail ou absence).</p>
-              <span id="pushHelp" role="status" aria-live="polite">Les notifications sont facultatives et peuvent être désactivées à tout moment.</span>
-            </div>
-            <button type="button" class="btn btn-primary push-toggle" id="pushToggle">Activer les notifications</button>
-          </div>
-          <div class="two-col"><div class="card section-card"><div class="section-top"><h2>Mon statut du jour</h2><span id="todayDateText" class="muted"></span></div><div id="myStatusBox" class="my-status"></div><div class="status-actions"><button class="btn btn-outline" data-go="map">⌑ Au bureau</button><button class="btn btn-outline" id="statusRemote">⌂ Télétravail</button><button class="btn btn-outline" id="statusAbsent">☷ Absence</button></div></div><div class="card section-card"><div class="section-top"><h2>Votre équipe aujourd'hui</h2><button data-go="team" class="text-button">Voir tous →</button></div><div id="teamPreview" class="team-preview"></div></div></div>
-        </section>
+        <div id="appError" class="notice error-notice" role="alert" hidden><span id="appErrorText"></span> <button type="button" class="text-button" id="retrySchedule">Réessayer</button></div>
+        <p id="scheduleLoading" class="muted" role="status" hidden>Chargement des présences…</p>
 
         <section id="mapView" class="view">
           <div class="map-layout"><div class="card map-card"><div class="map-header"><div><h2>Plan de réservation des sièges</h2><p>Disposition d'après votre vrai plan · appuyez sur une place pour la réserver</p></div><span id="mapSeatsCounter" class="pill"></span></div>
@@ -111,7 +96,7 @@
           </div><aside class="card booking-panel"><div class="section-top"><h2>Votre réservation</h2><button id="bookingSoundToggle" type="button" class="booking-sound-toggle" aria-pressed="true" aria-label="Couper le son des réservations" title="Couper le carillon de confirmation">🔊 Son activé</button></div><p id="bookingDate" class="muted"></p><div class="booking-illustration"><svg class="seat-preview" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 105" aria-hidden="true"><defs><linearGradient id="cushion" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#dedcff"/><stop offset="1" stop-color="#b9dbf6"/></linearGradient></defs><path d="M39 16q-8 1-7 13l8 42q2 8 12 8h26q7 0 8-8l2-34q1-12-10-13Z" fill="url(#cushion)" stroke="#7565c9" stroke-width="2.5"/><path d="M45 26q-4 1-4 7l6 30q1 5 5 5h26" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="4"/><path d="M40 77h52q10 0 10 9v2H55q-13 0-15-11" fill="#eceaff" stroke="#7565c9" stroke-width="2.5"/><path d="M31 62v25m73 0v11m-51-10v11" stroke="#7565c9" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M90 13l17-8-8 16-12 4" fill="#68badd"/></svg></div><h3 id="bookingTitle">Choisissez une place</h3><p id="bookingDescription">Cliquez sur un bureau libre sur le plan.</p><button id="releaseSeat" class="btn btn-danger wide" hidden>Libérer mon bureau</button><div class="panel-note">🔐 Chaque compte réserve uniquement pour lui-même. Vos collègues voient les changements en direct.</div></aside></div>
         </section>
 
-        <section id="calendarView" class="view">
+        <section id="calendarView" class="view active">
           <div class="calendar-layout">
             <div class="card month-card">
               <div class="month-toolbar">
@@ -128,9 +113,22 @@
               <div class="month-my-status"><span class="eyebrow">MON STATUT</span><strong id="monthMyStatus">Non renseigné</strong></div>
               <button id="calendarToMap" class="btn btn-primary wide">Voir le plan et réserver →</button>
               <div class="month-quick-actions"><button id="calendarRemote" class="btn btn-outline">⌂ Télétravail</button><button id="calendarAbsent" class="btn btn-outline">☷ Absence</button></div>
+              <div class="leave-shortcut">
+                <p id="leaveDates"></p>
+                <button type="button" id="twoWeekLeave" class="btn btn-outline wide" aria-describedby="leaveDates">Poser 2 semaines de congés</button>
+              </div>
               <div class="month-team-title">Collègues présents <span id="monthOfficeCount"></span></div>
               <div id="monthPeople" class="month-people"></div>
             </aside>
+          </div>
+          <div class="card push-card" id="pushReminderCard">
+            <div class="push-icon" aria-hidden="true">🔔</div>
+            <div class="push-copy">
+              <h3>Rappels mobiles · Préparez votre journée</h3>
+              <p>Recevez une notification à 20 h, la veille d’un jour ouvré, si vous n’avez pas indiqué votre statut (bureau, télétravail ou absence).</p>
+              <span id="pushHelp" role="status" aria-live="polite">Les notifications sont facultatives et peuvent être désactivées à tout moment.</span>
+            </div>
+            <button type="button" class="btn btn-primary push-toggle" id="pushToggle">Activer les notifications</button>
           </div>
         </section>
 
@@ -138,12 +136,41 @@
         <div class="bottom-space"></div>
       </main>
     </div>
-    <nav class="bottom-nav" aria-label="Navigation mobile"><button class="active" data-view="home"><span>⌂</span>Accueil</button><button data-view="map"><span>▦</span>Réserver</button><button data-view="calendar"><span>▤</span>Mois</button><button data-view="team"><span>♧</span>Équipe</button></nav>
+    <nav class="bottom-nav" aria-label="Navigation mobile"><button class="active" data-view="calendar"><span aria-hidden="true">▤</span>Planning</button><button data-view="map"><span aria-hidden="true">▦</span>Bureaux</button><button data-view="team"><span aria-hidden="true">♧</span>Équipe</button></nav>
   </div>
+  <dialog id="planner" aria-labelledby="plannerTitle">
+    <form id="plannerForm">
+      <div class="planner-heading"><h2 id="plannerTitle">Planifier plusieurs jours</h2><button type="button" id="closePlanner" aria-label="Fermer">×</button></div>
+      <fieldset id="plannerFields">
+        <fieldset class="plan-group"><legend>Mon statut</legend>
+          <div class="plan-choices">
+            <label><input type="radio" name="planMode" value="office" checked> Bureau</label>
+            <label><input type="radio" name="planMode" value="remote"> Télétravail</label>
+            <label><input type="radio" name="planMode" value="absent"> Congés / absence</label>
+          </div>
+        </fieldset>
+        <label id="planSeatField" class="plan-field">Bureau à réserver<select id="planSeat" required></select></label>
+        <div class="plan-dates">
+          <label class="plan-field">Du<input type="date" id="planStart" required></label>
+          <label class="plan-field">Au (inclus)<input type="date" id="planEnd" required></label>
+        </div>
+        <div class="plan-durations" aria-label="Durée depuis la date de début">
+          <button type="button" data-duration="7">1 semaine</button>
+          <button type="button" data-duration="14">2 semaines</button>
+          <button type="button" data-duration="28">4 semaines</button>
+        </div>
+        <fieldset class="plan-group"><legend>Jours à inclure chaque semaine</legend><div class="plan-weekdays" id="planWeekdays"></div></fieldset>
+      </fieldset>
+      <p class="plan-summary" id="planSummary" role="status"></p>
+      <p class="plan-note">Les statuts et réservations déjà prévus seront remplacés uniquement pour les dates retenues.</p>
+      <p id="planError" class="error-message" role="alert"></p>
+      <button type="submit" class="btn btn-primary wide" id="savePlan">Enregistrer</button>
+    </form>
+  </dialog>
   <div id="flightOverlay" class="flight-overlay" aria-hidden="true"><div class="flight-trail"></div><svg class="flight-plane" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100"><defs><linearGradient id="planeBody" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a4e7ff"/><stop offset="1" stop-color="#6354d8"/></linearGradient></defs><path fill="url(#planeBody)" stroke="#fff" stroke-width="2" stroke-linejoin="round" d="M110 13c4-3 7 0 4 4L78 53 93 86l-7 8-36-28-22 20 2-19-18-18 18 3 21-22 28-37 8-7-8 40Z"/><path d="M33 72l-13 10" stroke="#b7edff" stroke-width="4" stroke-linecap="round"/></svg><div class="flight-clouds">✦ &nbsp; ✦ &nbsp; ✦</div></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="./config.js"></script>
   <script src="./push-config.js"></script>
-  <script type="module" src="./app.js?v=43"></script>
+  <script type="module" src="./app.js?v=44"></script>
 </body>
 </html>
